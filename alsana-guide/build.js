@@ -29,7 +29,7 @@ const data = [
 const app = read(dir + "/src/app.js");
 
 // Ship only the dictionary entries this page can show.
-const used = {};
+const used = { ...extra };
 const corpus = data + app + read(dir + "/src/page.html");
 for (const [k, v] of Object.entries(HE)) if (corpus.includes(k.replace(/#/g, "")) || corpus.includes(k)) used[k] = v;
 const out = read(dir + "/src/page.html")
@@ -37,3 +37,9 @@ const out = read(dir + "/src/page.html")
   .replace("/*APP*/", () => app);
 fs.writeFileSync(dir + "/index.html", out);
 console.log(`built index.html (${(out.length / 1024).toFixed(0)} KB, ${Object.keys(used).length} Hebrew entries)`);
+
+// Artifact version: the claude.ai viewer adds its own document skeleton, so drop ours (keep title, metas, styles, body).
+const art = out.replace(/^<!doctype html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8">\s*<meta name="viewport"[^>]*>\s*/i, "")
+  .replace(/<\/head>\s*<body>/i, "").replace(/<\/body>\s*<\/html>\s*$/i, "")
+  .replace("<style>", "<style>\nhtml { direction: rtl; }");
+fs.writeFileSync(dir + "/artifact.html", art);
