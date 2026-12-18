@@ -1,0 +1,11 @@
+{
+  "name": "شبيبة همم — نظام الإدارة",
+  "short_name": "شبيبة همم",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#13335C",
+  "theme_color": "#13335C",
+  "icons": [{ "src": "assets/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
