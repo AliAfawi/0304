@@ -1,0 +1,85 @@
+rules_version = '2';
+/* شبيبة هِمَم — قواعد أمان قاعدة البيانات
+   الصلاحيات: admin (مدير عام) > region (مركز منطقة) > guide (مرشد)
+   أرقام الهوية وتواريخ الميلاد في studentsPrivate ولا يقرأها إلا المدير العام. */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn()  { return request.auth != null; }
+    function me()        { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function role()      { return hasProfile() ? me().role : "none"; }
+    function isAdmin()   { return role() == "admin"; }
+    function isRegion()  { return role() == "region"; }
+    function isStaff()   { return isAdmin() || isRegion(); }
+
+    /* ملفات المستخدمين: كلٌّ يقرأ ملفه، والإدارة تقرأ الجميع.
+       الدور والمنطقة والفرع لا يغيّرها إلا المدير العام. */
+    match /users/{uid} {
+      allow read:   if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.role == "guide"
+                    && request.resource.data.email == request.auth.token.email;
+      allow update: if isAdmin()
+                    || (signedIn() && request.auth.uid == uid
+                        && request.resource.data.role == resource.data.role
+                        && request.resource.data.branchId == resource.data.branchId
+                        && request.resource.data.region == resource.data.region);
+      allow delete: if isAdmin();
+    }
+
+    /* الفروع: يقرأها كل مَن له ملف، ويعدّلها الإدارة. */
+    match /branches/{id} {
+      allow read:  if hasProfile();
+      allow write: if isStaff();
+    }
+
+    /* الطلاب (بيانات عامة: اسم، صف، هاتف، فرع). */
+    match /students/{id} {
+      allow read:  if hasProfile();
+      allow write: if isStaff()
+                   || (role() == "guide" && request.resource.data.branchId == me().branchId);
+      allow delete: if isStaff();
+    }
+
+    /* البيانات الحسّاسة: رقم الهوية وتاريخ الميلاد — للمدير العام فقط. */
+    match /studentsPrivate/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    /* الحضور: المرشد يكتب حضور فرعه فقط. */
+    match /attendance/{id} {
+      allow read:  if hasProfile();
+      allow write: if isStaff()
+                   || (role() == "guide" && request.resource.data.branchId == me().branchId);
+    }
+
+    /* الميزانية: الإدارة تخصّص، والمرشد يقرأ. */
+    match /budget/{id} {
+      allow read:  if hasProfile();
+      allow write: if isStaff();
+    }
+
+    /* الخطة السنوية/الشهرية: الإدارة تضبطها. */
+    match /plans/{id} {
+      allow read:  if hasProfile();
+      allow write: if isStaff();
+    }
+
+    /* المواد: المنهاج وبنك الفعاليات والخطة — يقرأها كل مَن له ملف، ويرفعها المدير العام. */
+    match /content/{name} {
+      allow read:  if hasProfile();
+      allow write: if isAdmin();
+    }
+
+    /* تقارير اللقاء من المرشد. */
+    match /reports/{id} {
+      allow read:   if hasProfile();
+      allow create: if hasProfile();
+      allow update, delete: if isStaff();
+    }
+
+    /* كل ما عدا ذلك: مغلق. */
+    match /{document=**} { allow read, write: if false; }
+  }
+}
